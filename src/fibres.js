@@ -15,7 +15,7 @@ attribute vec2 aTube;            // x: position along the cable (0..1), y: angle
 attribute vec3 iDir;             // direction in the sphere
 attribute vec4 iP;               // x: seed, y: length, z: radius, w: offset angle in the bundle
 attribute vec2 iB;               // x: offset radius in the bundle, y: start along the bundle path
-uniform float uTime, uM1, uM2, uM3;
+uniform float uTime, uM1, uM2, uM3, uGrow;
 uniform vec3 uCore0, uCore3;
 uniform float uR0, uR3;
 uniform vec3 uS0, uS1, uS2, uS3;  // sweep bezier
@@ -53,7 +53,7 @@ vec3 dropC(float t){
 vec3 centre(float t){
   float s = iP.x;
   float e1 = stag(uM1, s), e2 = stag(uM2, fract(s * 3.7)), e3 = stag(uM3, fract(s * 5.3));
-  vec3 p = mix(sphereC(t, uCore0, uR0), sweepC(t), e1);
+  vec3 p = mix(sphereC(t, uCore0, uR0 * max(uGrow, 0.02)), sweepC(t), e1);
   p = mix(p, dropC(t), e2);
   p = mix(p, sphereC(t, uCore3, uR3), e3);
   // strands swing outward while they travel between shapes
@@ -67,6 +67,7 @@ void fibre(out vec3 pos, out vec3 nrm){
   vec3 c2 = centre(min(1.0, t + 0.01));
   vec3 T = t < 0.99 ? normalize(c2 - c) : normalize(c - centre(t - 0.01));
   float rad = iP.z * smoothstep(0.0, 0.04, t) * sqrt(max(0.0, 1.0 - smoothstep(0.955, 1.0, t)));
+  rad *= clamp(uGrow * 1.4 + stag(uM1, iP.x), 0.0, 1.0);   // cables grow out of the chip
   vec3 n = normalize(frameOff(T, ang, 1.0));
   pos = c + n * rad;
   nrm = n;
@@ -95,12 +96,12 @@ function patch(shader, isDepth) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uGlow;\nvarying float vT, vGlow, vAO;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vAO;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uGlow * vGlow * 2.6;\n diffuseColor.rgb = mix(diffuseColor.rgb, uGlow, clamp(vGlow, 0.0, 1.0) * 0.85);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uGlow * vGlow * 11.0;\n diffuseColor.rgb = mix(diffuseColor.rgb, uGlow, clamp(vGlow, 0.0, 1.0) * 0.85);');
   }
 }
 
 const fibreUniforms = {
-  uTime: { value: 0 }, uM1: { value: 0 }, uM2: { value: 0 }, uM3: { value: 0 },
+  uTime: { value: 0 }, uM1: { value: 0 }, uM2: { value: 0 }, uM3: { value: 0 }, uGrow: { value: 1 },
   uCore0: { value: new THREE.Vector3(1.4, -0.1, 0) }, uCore3: { value: new THREE.Vector3(0, -2.6, 0) },
   uR0: { value: 1.55 }, uR3: { value: 2.3 }, uBundle: { value: 0.55 },
   uS0: { value: new THREE.Vector3(-7, -4.5, 1.5) }, uS1: { value: new THREE.Vector3(-1.5, -2.2, 0.5) },

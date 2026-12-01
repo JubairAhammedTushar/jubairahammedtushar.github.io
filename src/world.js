@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import { createFibres } from './fibres.js';
+import { createChip } from './chip.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -750,7 +751,7 @@ function buildWorld(data, open) {
   renderer.setPixelRatio(pr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.22;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   if (REDUCE) lab.classList.add('rm');
@@ -773,8 +774,8 @@ function buildWorld(data, open) {
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   camera.position.set(0, 0, 11);
-  scene.add(new THREE.HemisphereLight(0xfffaf5, 0xc9bdb6, 1.4));
-  const key = new THREE.DirectionalLight(0xffffff, 3.2);
+  scene.add(new THREE.HemisphereLight(0xfffaf5, 0xc9bdb6, 1.15));
+  const key = new THREE.DirectionalLight(0xffffff, 2.6);
   key.position.set(-3.5, 6, 7);
   key.castShadow = true;
   key.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
@@ -787,6 +788,10 @@ function buildWorld(data, open) {
   scene.add(fill);
   const coreLight = new THREE.PointLight(0xff7a2e, 1.2, 2.4, 2);
   scene.add(coreLight);
+
+  // The opening object: a microchip the cables burst out of
+  const chip = createChip({ mono: MONO, display: DISPLAY });
+  scene.add(chip.group);
 
   const fib = createFibres({ strands: small ? 300 : 540, segments: small ? 32 : 44, radial: small ? 8 : 12 });
   scene.add(fib.mesh);
@@ -804,7 +809,7 @@ function buildWorld(data, open) {
   const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.55, 0.35, 1.6);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.5, 0.35, 3.4);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -851,10 +856,14 @@ function buildWorld(data, open) {
     p += (pt - p) * (1 - Math.exp(-dt * 4.5));
     if (Math.abs(pt - p) < 0.0004) p = pt;
     const tm = REDUCE ? 0 : t;
-    // Story: sphere → sweep → drop → half-sphere
-    U.uM1.value = ramp(p, 0.12, 0.38);
-    U.uM2.value = ramp(p, 0.42, 0.62);
-    U.uM3.value = ramp(p, 0.66, 0.9);
+    // Story: chip → it burns away as the cables burst out → sweep → drop → half-sphere
+    const burn = REDUCE ? 0 : ramp(p, 0.05, 0.24);
+    chip.uniforms.uDissolve.value = burn;
+    chip.group.visible = burn < 0.999;
+    U.uGrow.value = REDUCE ? 0 : ramp(p, 0.07, 0.28);
+    U.uM1.value = ramp(p, 0.32, 0.52);
+    U.uM2.value = ramp(p, 0.54, 0.7);
+    U.uM3.value = ramp(p, 0.73, 0.93);
     U.uTime.value = tm;
     par.lerp(ptr, 1 - Math.exp(-dt * 2.5));
     fib.mesh.rotation.y = par.x * 0.25 + (REDUCE ? 0 : Math.sin(tm * 0.15) * 0.08);
@@ -862,20 +871,25 @@ function buildWorld(data, open) {
     camera.position.set(par.x * 0.3, par.y * 0.2, 11);
     camera.lookAt(0, 0, 0);
 
+    // the chip floats at the sphere's core, tilted to show its lid, turning towards the cursor
+    chip.group.position.copy(U.uCore0.value).applyEuler(fib.mesh.rotation);
+    chip.group.rotation.set(0.95 - par.y * 0.25 + burn * 0.4, -0.55 + par.x * 0.6 + (REDUCE ? 0 : Math.sin(tm * 0.4) * 0.1) + burn * 1.2, 0.08);
+    chip.group.scale.setScalar(camera.aspect < 0.85 ? 0.82 : 1);
+
     // core glow follows whichever sphere is showing
     const s3 = U.uM3.value, s1 = U.uM1.value;
     tmp.copy(U.uCore0.value).lerp(U.uCore3.value, s3).applyEuler(fib.mesh.rotation);
     glow.position.copy(tmp);
     coreLight.position.copy(tmp);
-    const sphereVis = Math.max(1 - s1, s3);
+    const sphereVis = Math.max(1 - s1, s3) * Math.max(U.uGrow.value, s3);
     glow.material.opacity = 0.6 * sphereVis;
     glow.scale.setScalar((0.9 + 0.08 * Math.sin(tm * 2)) * (s3 > 0.5 ? 1.5 : 1.1));
     coreLight.intensity = 1.2 * sphereVis;
 
     // captions
-    const step = p < 0.2 ? 0 : p < 0.5 ? 1 : p < 0.74 ? 2 : 3;
+    const step = p < 0.2 ? 0 : p < 0.53 ? 1 : p < 0.72 ? 2 : 3;
     if (step !== capOn) { capOn = step; caps.forEach(c => c.classList.toggle('on', Number(c.dataset.step) === step)); }
-    const introO = 1 - ramp(p, 0.1, 0.18);
+    const introO = 1 - ramp(p, 0.06, 0.15);
     intro.style.opacity = String(introO);
     intro.style.visibility = introO < 0.01 ? 'hidden' : '';
     if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.08));
