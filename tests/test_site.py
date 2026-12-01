@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "index.html").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 EVIDENCE = (ROOT / "evidence" / "cipherline-backup-review.md").read_text(encoding="utf-8")
+WORLD = (ROOT / "src" / "world.js").read_text(encoding="utf-8")   # source of the 3D gallery
 
 SENSITIVE = {
     "private key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
@@ -120,7 +121,7 @@ class SiteTests(unittest.TestCase):
     def test_vpn_protocols_stay_private(self):
         def h(word):
             return hashlib.sha256(word.encode()).hexdigest()[:16]
-        for text in (SOURCE, README):
+        for text in (SOURCE, README, WORLD):
             for word in set(re.findall(r"[A-Za-z0-9]+", text)):
                 self.assertNotIn(h(word.lower()), self.HIDDEN_ANY_CASE, word)
                 self.assertNotIn(h(word), self.HIDDEN_EXACT, word)
@@ -188,9 +189,25 @@ class SiteTests(unittest.TestCase):
             self.assertFalse(list((ROOT / "evidence").glob(ext)), ext)
 
     def test_no_known_sensitive_material(self):
-        for text, name in ((SOURCE, "index.html"), (README, "README.md"), (EVIDENCE, "evidence note")):
+        for text, name in ((SOURCE, "index.html"), (README, "README.md"), (EVIDENCE, "evidence note"), (WORLD, "src/world.js")):
             for label, pattern in SENSITIVE.items():
                 self.assertNotRegex(text, pattern, f"{label} in {name}")
+
+    def test_3d_gallery_is_wired(self):
+        self.assertIn('<script type="module" src="assets/world.js"></script>', SOURCE)
+        bundle = ROOT / "assets" / "world.js"
+        self.assertTrue(bundle.is_file())
+        self.assertGreater(bundle.stat().st_size, 100_000)       # the built three.js bundle, not a stub
+        for hook in ('class="lab3d" id="top"', '<canvas class="gl" aria-hidden="true">', '<dialog class="detail" id="detail"',
+                     'id="detailTitle"', 'id="browse"', 'id="openGallery" hidden', 'id="flagArt"'):
+            self.assertIn(hook, SOURCE)
+        # The gallery builds its panels from these parts of the page, so they must keep matching.
+        for selector in ("#projects article.card", "#skills .skill", "#experience .job", "#education .job",
+                         "#contact", "#projects figure.lab-map", "#projects .next"):
+            self.assertIn(selector, WORLD)
+        # Without WebGL or with reduced motion the page still reads normally.
+        self.assertIn(".no-gl", SOURCE)
+        self.assertIn("prefers-reduced-motion: reduce", WORLD)
 
 if __name__ == "__main__":
     unittest.main()

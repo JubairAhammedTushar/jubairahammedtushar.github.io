@@ -43,7 +43,9 @@ A private **21 November 2026 gateway backup** was reviewed for archive readabili
 
 ## Site structure
 
-- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies.
+- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens with a 3D gallery: a ring of panels that the visitor scrolls into, landing in an orange room with the Cipherline server on a mound. Clicking a panel opens a detail view with previous/next.
+- `src/world.js`: Source for the 3D gallery (three.js). Every panel is drawn from the page's own sections, so `index.html` stays the single source of content. Without WebGL the page shows a plain hero and the detail view still works; with reduced motion the room is shown still.
+- `assets/world.js`: The built, minified bundle the page loads. Rebuild it after editing `src/world.js` with `npm install` then `npm run build`.
 - `tests/test_site.py`: Dependency-free structural and content checks.
 - `.github/workflows/site-check.yml`: Runs the checks on pushes and pull requests.
 - `evidence/`: Sanitised evidence notes; private archives and installers are never committed.
@@ -52,7 +54,7 @@ No production VPN infrastructure, private client profiles, device credentials or
 
 ## Run locally
 
-Open `index.html` in a browser, or run a local server:
+The 3D gallery is an ES module, so serve the folder rather than opening the file directly:
 
 ```sh
 python3 -m http.server 8000
