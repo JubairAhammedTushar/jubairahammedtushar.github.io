@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { createOperative } from './operative.js';
+import { createMorphParticles } from './particles.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -900,6 +901,7 @@ function buildWorld({ items, rows }, open) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (e) {
     lab.classList.add('no-gl');
+    document.documentElement.classList.remove('is-light');
     return;
   }
   const small = COARSE || innerWidth < 700;
@@ -915,7 +917,7 @@ function buildWorld({ items, rows }, open) {
   const maxTex = renderer.capabilities.maxTextureSize;
 
   const scene = new THREE.Scene();
-  const BG0 = new THREE.Color('#010104'), BG1 = new THREE.Color('#04030d');
+  const BG0 = new THREE.Color('#010104'), BG1 = new THREE.Color('#04030d'), WHITE = new THREE.Color('#eef0f7');
   scene.background = BG0.clone();
   scene.fog = new THREE.Fog(BG0.clone(), 30, 110);
 
@@ -1081,8 +1083,41 @@ function buildWorld({ items, rows }, open) {
   rimL.position.set(-1.6, 3.2, -1.6);
   scene.add(rimL);
 
+  // Materialise effect: a clipping plane that rises with a glowing hex scan ring
+  renderer.localClippingEnabled = true;
+  const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  op.group.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.clippingPlanes = [clipPlane]; }); });
+  const FIG_TOP = 1.95 * 1.55;
+  const scanRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.2, 6, 1), new THREE.MeshBasicMaterial({ color: 0x5fe0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  scanRing.rotation.x = -Math.PI / 2;
+  scanRing.rotation.z = Math.PI / 6;
+  scene.add(scanRing);
+
+  // Particles that carry the story from the white opening into the room
+  const morph = createMorphParticles({ opGroup: op.group, figure, count: small ? 16000 : 32000, core: new THREE.Vector3(0, 3.2, 0), colors: [GRAD[1], GRAD[2], GRAD[4]] });
+  figure.add(morph.points);
+  const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(makeCanvas(256, 256, (g) => {
+    const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    rg.addColorStop(0, 'rgba(236,220,255,.95)'); rg.addColorStop(0.18, 'rgba(214,75,255,.8)'); rg.addColorStop(0.5, 'rgba(122,60,255,.3)'); rg.addColorStop(1, 'rgba(61,107,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+  })), transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }));
+  coreGlow.position.set(0, 3.2, 0);
+  figure.add(coreGlow);
+
+  // A spotlight beam falling on the platform from above
+  const coneTex = new THREE.CanvasTexture(makeCanvas(4, 256, (g) => {
+    const lg = g.createLinearGradient(0, 0, 0, 256);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.08, 'rgba(255,255,255,.9)'); lg.addColorStop(1, 'rgba(255,255,255,.15)');
+    g.fillStyle = lg; g.fillRect(0, 0, 4, 256);
+  }));
+  const spotCone = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 2.7, 13, 64, 1, true), new THREE.MeshBasicMaterial({ color: 0xb9a8ff, map: coneTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  spotCone.position.y = platH + 6.5;
+  scene.add(spotCone);
+
   /* Camera path */
   const view = { fov0: 50, fov1: 60, y0: 30, z0: 3, y1: 2.6, z1: 9.2, ty: 4.2 };
+  // The white opening's camera: the head sits right of the headline on wide screens, centred above it on phones.
+  const camA = { wide: { x: -1.15, y: 2.75, z: 4.9, tx: -1.15, ty: 2.35, fov: 38 }, portrait: { x: 0, y: 2.2, z: 8.4, tx: 0, ty: 0.55, fov: 50 } };
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h) return;
@@ -1118,7 +1153,7 @@ function buildWorld({ items, rows }, open) {
   };
   canvas.addEventListener('pointermove', e => {
     setNdc(e);
-    if (e.pointerType === 'mouse') ptr.copy(ndc);
+    if (e.pointerType === 'mouse') { ptr.copy(ndc); lastMouse = performance.now(); }
     needsPick = e.pointerType === 'mouse';
     idle = 0;
     if (down && down.id === e.pointerId) {
@@ -1154,7 +1189,7 @@ function buildWorld({ items, rows }, open) {
   if (browse) browse.addEventListener('click', () => open(0));
 
   /* Loop */
-  let p = REDUCE ? 1 : 0, spin = 0, snapTo = null, visible = true, raf = 0, last = performance.now(), firstFrame = true;
+  let p = REDUCE ? 1 : 0, spin = 0, snapTo = null, visible = true, raf = 0, last = performance.now(), firstFrame = true, lightMode = null, lastMouse = 0;
   let perfN = 0, perfT = 0;
   const target = new THREE.Vector3(), tmpV = new THREE.Vector3(), camW = new THREE.Vector3();
   const TILT0 = 0.9;
@@ -1169,19 +1204,36 @@ function buildWorld({ items, rows }, open) {
     const pt = progress();
     p += (pt - p) * (1 - Math.exp(-dt * 5));
     if (Math.abs(pt - p) < 0.0004) p = pt;
-    const light = ramp(p, 0.1, 0.62);
-    const roomK = ramp(p, 0.45, 0.9);
-    const inRoom = ramp(p, 0.8, 1);
+    // Timeline: 0–0.4 white opening (head → fibre sphere, camera rises to the ring); 0.4–1 the dive into the vault.
+    const pd = clamp((p - 0.4) / 0.6);
+    const W = REDUCE ? 0 : 1 - ramp(p, 0.17, 0.36);            // how "white" the scene is
+    const light = ramp(pd, 0.1, 0.62);
+    const roomK = ramp(pd, 0.45, 0.9);
+    const inRoom = ramp(pd, 0.8, 1);
+    const tm = REDUCE ? 0 : t;
 
     hemi.intensity = lerp(0.15, 0.7, light);
     key.intensity = lerp(0.2, 1.0, light);
     blueL.intensity = violetL.intensity = lerp(15, 60, light);
     floorMat.emissiveIntensity = lerp(0.55, 1, light);
     wallMat.emissiveIntensity = lerp(0.15, 0.55, light);
-    scene.background.lerpColors(BG0, BG1, light);
+    scene.background.lerpColors(BG0, BG1, light).lerp(WHITE, W);
     scene.fog.color.copy(scene.background);
+    scene.fog.near = lerp(30, 7.5, W);
+    scene.fog.far = lerp(110, 15, W);
+    const hide = W > 0.97;
+    [floor, wall, plat, motes, gallery, spotCone, scanRing].forEach(o => { o.visible = !hide; });
+    pings.forEach(pg => { pg.m.visible = !hide; });
+    ribbons.forEach(r => { r.mesh.visible = !hide; });
+    const isLight = W > 0.5;
+    if (isLight !== lightMode) {
+      lightMode = isLight;
+      document.documentElement.classList.toggle('is-light', isLight);
+      morph.material.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+      coreGlow.material.blending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+    }
 
-    const tiltA = lerp(TILT0, 0, ramp(p, 0.06, 0.72));
+    const tiltA = lerp(TILT0, 0, ramp(pd, 0.06, 0.72));
     panels.forEach(pp => {
       pp.tilt.rotation.x = -tiltA;
       const want = pp.index === hovered ? 1 : 0;
@@ -1195,8 +1247,7 @@ function buildWorld({ items, rows }, open) {
     else if (snapTo === null) snapTo = Math.round(spin / SLOT) * SLOT;
     gallery.rotation.y = snapTo === null ? spin : lerp(spin, snapTo, roomK);
 
-    const tm = REDUCE ? 0 : t;
-    ribbons.forEach(r => r.update(tm));
+    if (!hide) ribbons.forEach(r => r.update(tm));
     platTop.rotation.z = tm * 0.12;
     pings.forEach(pg => {
       const k = ((tm * 0.22 + pg.off) % 1);
@@ -1205,7 +1256,7 @@ function buildWorld({ items, rows }, open) {
       pg.m.material.opacity = (1 - k) * 0.55 * light;
     });
     const mp = motes.geometry.attributes.position;
-    if (!REDUCE) {
+    if (!REDUCE && !hide) {
       for (let i = 0; i < NP; i++) {
         let y = mp.getY(i) + dt * (0.2 + (i % 7) * 0.05);
         if (y > 13) y = 0;
@@ -1215,37 +1266,67 @@ function buildWorld({ items, rows }, open) {
     }
 
     // Camera
-    const d = ramp(p, 0, 0.88), s = ramp(p, 0.36, 1);
-    camera.position.set(0, lerp(view.y0, view.y1, d), lerp(view.z0, view.z1, ease(clamp(p))));
-    camera.fov = lerp(view.fov0, view.fov1, ramp(p, 0.3, 1));
-    camera.updateProjectionMatrix();
     par.lerp(ptr, 1 - Math.exp(-dt * 3));
     const pk = REDUCE ? 0 : inRoom;
+    if (p < 0.4 && !REDUCE) {
+      const portrait = camera.aspect < 0.85;
+      const A = portrait ? camA.portrait : camA.wide;
+      const k = ease(ramp(p, 0.17, 0.4));
+      camera.position.set(lerp(A.x, 0, k), lerp(A.y, view.y0, k), lerp(A.z, view.z0, k));
+      camera.fov = lerp(A.fov, view.fov0, k);
+      target.set(lerp(A.tx, 0, k), lerp(A.ty, 1.2, k), 0);
+    } else {
+      const d = ramp(pd, 0, 0.88), s = ramp(pd, 0.36, 1);
+      camera.position.set(0, lerp(view.y0, view.y1, d), lerp(view.z0, view.z1, ease(pd)));
+      camera.fov = lerp(view.fov0, view.fov1, ramp(pd, 0.3, 1));
+      target.set(0, lerp(1.2, view.ty, s) + par.y * 0.7 * pk, lerp(0, -12, s));
+    }
+    camera.updateProjectionMatrix();
     idle += dt;
     if (!dragging) {
       yawVel *= Math.exp(-dt * 3.5);
       yaw += yawVel * dt;
       if (!REDUCE && idle > 4 && inRoom > 0.95) yaw += dt * 0.025;
     }
-    rig.rotation.y = yaw - par.x * 0.1 * pk;
+    rig.rotation.y = (yaw - par.x * 0.1) * pk;
     rig.updateMatrixWorld();
-    target.set(0, lerp(1.2, view.ty, s) + par.y * 0.7 * pk, lerp(0, -12, s));
     camera.lookAt(rig.localToWorld(tmpV.copy(target)));
 
-    // The analyst turns to face the visitor as they move round the room
+    // The figure group turns to face the visitor
     camera.getWorldPosition(camW);
     const face = Math.atan2(camW.x - figure.position.x, camW.z - figure.position.z) * 0.85;
     figure.rotation.y += (face - figure.rotation.y) * (1 - Math.exp(-dt * 4));
-    op.update(REDUCE ? 1 : tm, REDUCE ? 0 : dt, pk > 0.5 ? par : null);
+
+    // Particles: head → fibre sphere → the analyst
+    const m1 = REDUCE ? 1 : ramp(p, 0.19, 0.42), m2 = REDUCE ? 1 : ramp(pd, 0.34, 0.78);
+    const u = morph.uniforms;
+    u.uM1.value = m1; u.uM2.value = m2; u.uTime.value = tm; u.uLight.value = W;
+    // The head turns three-quarters towards the headline and follows the cursor
+    u.uSpin.value = W > 0 ? (camera.aspect < 0.85 ? 0.15 : 0.35) + par.x * 0.5 + Math.sin(tm * 0.35) * 0.1 : 0;
+    u.uTilt.value = 0;
+    u.uSize.value = pr * (small ? 11 : 12) * (1 + 3.4 * m1 * (1 - ramp(pd, 0.3, 0.7)));
+    u.uFade.value = 1 - 0.85 * ramp(pd, 0.88, 1);
+    coreGlow.material.opacity = m1 * (1 - m2) * (W > 0.5 ? 0.55 : 0.9);
+    coreGlow.scale.setScalar(2.6 + Math.sin(tm * 2) * 0.15);
+
+    // The analyst materialises from the feet up behind the landing particles
+    const reveal = REDUCE ? 1 : ramp(pd, 0.66, 0.97);
+    clipPlane.constant = platH - 0.02 + reveal * (FIG_TOP + 0.4);
+    op.group.visible = reveal > 0.001;
+    scanRing.position.y = clipPlane.constant;
+    scanRing.material.opacity = reveal > 0 && reveal < 1 ? 0.9 : 0;
+    spotCone.material.opacity = 0.16 * roomK;
+    const following = pk > 0.6 && performance.now() - lastMouse < 2500;
+    op.update(REDUCE ? 1 : tm, REDUCE ? 0 : dt, { x: par.x, y: par.y, active: following });
     spot.intensity = lerp(8, 55, light);
 
     // UI
-    const introO = 1 - ramp(p, 0.015, 0.14);
+    const introO = REDUCE ? 1 : 1 - ramp(p, 0.1, 0.2);
     intro.style.opacity = REDUCE ? '' : String(introO);
     intro.style.visibility = introO < 0.01 && !REDUCE ? 'hidden' : '';
-    const on = p > 0.9 && (REDUCE || lab.getBoundingClientRect().bottom > innerHeight * 0.9);
+    const on = pd > 0.9 && (REDUCE || lab.getBoundingClientRect().bottom > innerHeight * 0.9);
     if (ui.classList.contains('on') !== on) { ui.classList.toggle('on', on); ui.inert = !on; }
-    if (needsPick && !dragging) { needsPick = false; hovered = pick(); }
+    if (needsPick && !dragging) { needsPick = false; hovered = pd > 0.5 ? pick() : -1; }
     canvas.style.cursor = hovered >= 0 ? 'pointer' : dragging ? 'grabbing' : on ? 'grab' : '';
   }
 
@@ -1294,7 +1375,7 @@ async function main() {
     try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
   })();
   if (lab && hasGL) buildWorld(data, open);
-  else if (lab) lab.classList.add('no-gl');
+  else if (lab) { lab.classList.add('no-gl'); document.documentElement.classList.remove('is-light'); }
   decoratePage(data.items, open);
 }
 

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<script>document.documentElement.classList.add('js')</script>
+<script>document.documentElement.classList.add('js');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('is-light')</script>
 <style>
 /*
 VOICE: precise and honest, a security student's own lab, not a product launch
@@ -104,7 +104,7 @@ h1,h2,h3{text-wrap:balance;margin:0}
 
 /* 3D opening */
 .lab3d{position:relative;min-height:100svh;background:radial-gradient(60% 55% at 50% 55%,#160b3a 0%,#06061a 45%,var(--bg) 80%)}
-.js .lab3d{height:300vh}
+.js .lab3d{height:440vh}
 .js .lab3d.no-gl,.js .lab3d.rm{height:auto}
 .stage{position:sticky;top:0;height:100svh;overflow:hidden}
 .no-gl .stage,.rm .stage{position:relative}
@@ -113,15 +113,15 @@ h1,h2,h3{text-wrap:balance;margin:0}
 .no-gl .gl{display:none}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,4,.7))}
-.intro{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;padding:96px 24px 80px}
-.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 34% 26% at 50% 50%,rgba(2,2,10,.72),transparent 75%)}
+.intro{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;pointer-events:none;padding:96px max(24px,7vw) 80px}
+.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 40% 40% at 20% 50%,rgba(2,2,10,.6),transparent 75%)}
 .whoami{font:500 .9rem var(--f-mono);color:var(--cyan);margin:0 0 14px;letter-spacing:.02em}
 .caret{display:inline-block;width:.6em;height:1.05em;vertical-align:-.15em;margin-left:4px;background:var(--cyan)}
-.intro h1{font:600 clamp(2.5rem,6vw,5.2rem)/1.02 var(--f-display);letter-spacing:-.035em;text-shadow:0 2px 40px rgba(0,0,0,.7)}
-.side{position:absolute;top:50%;transform:translateY(-50%);max-width:240px;margin:0;font:500 .78rem/1.6 var(--f-mono);color:var(--muted);text-align:left;text-shadow:0 1px 12px rgba(0,0,0,.8)}
+.intro h1{font:600 clamp(2.4rem,4.8vw,4.6rem)/1.02 var(--f-display);letter-spacing:-.035em;max-width:11ch;transition:color .4s}
+.side{max-width:36ch;margin:22px 0 0;font:500 .8rem/1.65 var(--f-mono);color:var(--muted);text-align:left}
 .side::before{content:"// ";color:var(--violet)}
-.side-l{left:max(24px,3.5vw)}
-.side-r{right:max(24px,3.5vw);text-align:right}
+.side-r{margin-top:8px;color:var(--faint)}
+.intro .whoami{order:0}.intro h1{order:1}.intro .side-l{order:2}.intro .side-r{order:3}.intro .cue{order:4}
 .cue{position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:auto;text-decoration:none;
   font:500 .76rem var(--f-mono);color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
 .cue-line{width:1px;height:38px;background:linear-gradient(var(--violet),transparent)}
@@ -137,12 +137,27 @@ h1,h2,h3{text-wrap:balance;margin:0}
 .rm .room-ui .pill{pointer-events:auto}
 .rm .cue{display:none}
 @media(max-width:760px){
-  .intro{padding:110px 22px 120px}
-  .intro::before{background:radial-gradient(ellipse 60% 22% at 50% 50%,rgba(2,2,10,.78),transparent 78%)}
-  .side{position:static;transform:none;max-width:34ch;text-align:center;margin:18px auto 0;order:2}
+  .intro{justify-content:flex-end;align-items:center;text-align:center;padding:110px 22px 118px}
+  .intro h1{max-width:none;font-size:clamp(2.2rem,9.5vw,3rem)}
+  .side{text-align:center;margin:14px auto 0}
   .side-r{display:none}
   .hint{font-size:.7rem}
+  .is-light .intro::before{display:block;background:linear-gradient(to top,rgba(238,240,247,.96) 30%,rgba(238,240,247,0) 58%)}
 }
+/* White opening (inspired by the light reference): dark text on white until the scene turns to night */
+.js .lab3d:not(.no-gl):not(.rm){background:#eef0f7}
+.is-light .lab3d .stage::after{opacity:.12}
+.is-light .intro::before{display:none}
+.is-light .intro h1{color:#0d0e22}
+.is-light .whoami{color:#5b3df5}
+.is-light .caret{background:#5b3df5}
+.is-light .side{color:#4b4e70}
+.is-light .side-r{color:#7a7da0}
+.is-light .side::before{color:#8a4dff}
+.is-light .cue{color:#4b4e70}
+.is-light .topbar .brand,.is-light .topbar .navlinks a{color:#14152e}
+.is-light .topbar .pill:not(.hot){color:#14152e;border-color:rgba(20,21,46,.22);background:rgba(255,255,255,.6)}
+.brand,.navlinks a,.pill,.side,.cue,.whoami{transition:color .4s,background .4s,border-color .4s}
 @media(prefers-reduced-motion:no-preference){.caret{animation:blink 1.05s steps(1) infinite}}
 @keyframes blink{50%{opacity:0}}
 

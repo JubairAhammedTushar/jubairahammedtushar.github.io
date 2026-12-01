@@ -61,6 +61,7 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
     const sh = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.09, 0.29, 4, 0.04), shoe);
     sh.position.set(s * 0.1, 0.055, 0.045);
     const sole = new THREE.Mesh(new RoundedBoxGeometry(0.126, 0.022, 0.296, 2, 0.01), glowCyan);
+    sole.userData.glow = true;
     sole.position.set(s * 0.1, 0.012, 0.045);
     body.add(sh, sole);
     const leg = limb(0.092, 0.07, 0.84, pants);
@@ -101,7 +102,9 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
   emblem.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(hexPts), new THREE.LineBasicMaterial({ color: violet, toneMapped: false })));
   const sh = new THREE.Shape();
   sh.moveTo(0, 0.026); sh.lineTo(0.02, 0.016); sh.lineTo(0.018, -0.004); sh.quadraticCurveTo(0.012, -0.02, 0, -0.028); sh.quadraticCurveTo(-0.012, -0.02, -0.018, -0.004); sh.lineTo(-0.02, 0.016); sh.closePath();
-  emblem.add(new THREE.Mesh(new THREE.ShapeGeometry(sh), glowViolet));
+  const shieldMesh = new THREE.Mesh(new THREE.ShapeGeometry(sh), glowViolet);
+  shieldMesh.userData.glow = true;
+  emblem.add(shieldMesh);
   const eg = glowSprite(violet, 0.1); eg.position.z = 0.002; emblem.add(eg);
   torso.add(emblem);
 
@@ -161,6 +164,7 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
   headPivot.add(head);
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.108, 40, 30), void_);
   face.scale.set(0.9, 1.12, 1);
+  face.userData.dark = true;
   head.add(face);
   // Visor: a thin curved band across the eyes
   const visorGeo = new THREE.TorusGeometry(0.113, 0.0095, 12, 64, 1.7);
@@ -168,6 +172,7 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
   visor.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.85);
   visor.scale.set(0.9, 1, 1);
   visor.position.y = 0.02;
+  visor.userData.glow = true;
   head.add(visor);
   // soft halo around the visor (a wide, thin glow in front of the face)
   const haloC = canvas(256, 64), hg = haloC.getContext('2d');
@@ -217,6 +222,7 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
 
   /* Holographic keyboard and two floating screens */
   const holo = new THREE.Group();
+  holo.userData.noSample = true;
   root.add(holo);
   const kbC = canvas(512, 192), kbG = kbC.getContext('2d');
   const kbTex = tex(kbC);
@@ -311,11 +317,16 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
     body.rotation.z = Math.sin(t * 0.45) * 0.01;
 
     // Mostly heads-down typing; every few seconds looks up at the visitor.
-    state.lookT -= dt;
-    if (state.lookT < 0) { state.look = state.look ? 0 : 1; state.lookT = state.look ? 2.4 : 4 + Math.random() * 3; }
-    const k = 1 - Math.exp(-dt * 3);
-    const wantPitch = state.look ? -0.05 : 0.34;
-    const wantYaw = state.look ? (lookAt ? lookAt.x * 0.3 : 0) : Math.sin(t * 0.3) * 0.12;
+    // When the visitor moves the cursor he stops typing and follows it; otherwise he types and glances up now and then.
+    const follow = !!(lookAt && lookAt.active);
+    if (!follow) {
+      state.lookT -= dt;
+      if (state.lookT < 0) { state.look = state.look ? 0 : 1; state.lookT = state.look ? 2.4 : 4 + Math.random() * 3; }
+    }
+    const looking = follow || state.look;
+    const k = 1 - Math.exp(-dt * (follow ? 5 : 3));
+    const wantPitch = follow ? -lookAt.y * 0.38 : state.look ? -0.05 : 0.34;
+    const wantYaw = follow ? lookAt.x * 0.65 : state.look ? 0 : Math.sin(t * 0.3) * 0.12;
     state.pitch += (wantPitch - state.pitch) * k;
     state.yaw += (wantYaw - state.yaw) * k;
     headPivot.rotation.set(state.pitch, state.yaw, 0);
@@ -323,7 +334,7 @@ export function createOperative({ mono = '"IBM Plex Mono", monospace', palette =
     halo.material.color.copy(visor.material.color);
 
     arms.forEach(a => {
-      const tap = Math.max(0, Math.sin(t * 13 + (a.s > 0 ? 0 : 2.1))) * 0.07 * (state.look ? 0.3 : 1);
+      const tap = Math.max(0, Math.sin(t * 13 + (a.s > 0 ? 0 : 2.1))) * 0.07 * (looking ? 0.25 : 1);
       a.shoulder.rotation.set(-0.42, 0, a.s * 0.05);
       a.elbow.rotation.set(-1.08 - tap, 0, -a.s * 0.42);
       a.hand.rotation.set(0.1, 0, a.s * 0.25);
