@@ -842,6 +842,9 @@ function buildWorld(data, open) {
   const ptr = new THREE.Vector2(), par = new THREE.Vector2();
   addEventListener('pointermove', e => { ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); }, { passive: true });
 
+  // Keyframes on the animation timeline: chip, fibre sphere, sweep, drop, half-sphere
+  const KEYS = [0, 0.31, 0.53, 0.71, 0.95];
+  let storyStep = 0;
   let p = REDUCE ? 0 : 0, visible = true, raf = 0, last = performance.now(), firstFrame = true, perfN = 0, perfT = 0, capOn = -1;
   function progress() {
     if (REDUCE) return 0;
@@ -852,9 +855,13 @@ function buildWorld(data, open) {
   const tmp = new THREE.Vector3();
 
   function update(dt, t) {
-    const pt = progress();
-    p += (pt - p) * (1 - Math.exp(-dt * 4.5));
-    if (Math.abs(pt - p) < 0.0004) p = pt;
+    // Scroll picks the stage; the animation then plays to it at its own steady pace (as in the reference),
+    // so a fast flick can't rush a transition and each shape gets a moment to rest.
+    storyStep = REDUCE ? 0 : Math.min(KEYS.length - 1, Math.max(0, Math.round(progress() * (KEYS.length - 1))));
+    const target = KEYS[storyStep];
+    const d = target - p;
+    const v = Math.min(Math.abs(d) * 2.1, 0.32) + 0.02;   // eases in and out, never faster than ~0.32 per second
+    p = Math.abs(d) <= v * dt ? target : p + Math.sign(d) * v * dt;
     const tm = REDUCE ? 0 : t;
     // Story: chip → it burns away as the cables burst out → sweep → drop → half-sphere
     const burn = REDUCE ? 0 : ramp(p, 0.05, 0.24);
@@ -887,9 +894,9 @@ function buildWorld(data, open) {
     coreLight.intensity = 1.2 * sphereVis;
 
     // captions
-    const step = p < 0.2 ? 0 : p < 0.53 ? 1 : p < 0.72 ? 2 : 3;
+    const step = [0, 1, 1, 2, 3][storyStep];
     if (step !== capOn) { capOn = step; caps.forEach(c => c.classList.toggle('on', Number(c.dataset.step) === step)); }
-    const introO = 1 - ramp(p, 0.06, 0.15);
+    const introO = 1 - ramp(p, 0.03, 0.12);
     intro.style.opacity = String(introO);
     intro.style.visibility = introO < 0.01 ? 'hidden' : '';
     if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.08));
