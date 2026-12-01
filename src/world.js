@@ -10,7 +10,7 @@
  * Build: npm install && npm run build   (writes assets/world.js)
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createOperative } from './operative.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -839,51 +839,6 @@ function platformCanvas() {
 }
 
 /* ------------------------------------------------------------------ */
-/* The photo of Tushar as a 3D relief hologram                          */
-/* ------------------------------------------------------------------ */
-const FIG_VERT = /* glsl */`
-uniform sampler2D uDepth; uniform float uDepthAmt; uniform vec2 uTexel; uniform vec2 uSize; uniform float uBreath;
-varying vec2 vUv; varying vec3 vN; varying vec3 vView;
-void main(){
-  vUv = uv;
-  float d = texture2D(uDepth, uv).r;
-  vec3 p = position;
-  float chest = smoothstep(0.42, 0.6, uv.y) * (1.0 - smoothstep(0.72, 0.8, uv.y));
-  p.x *= 1.0 + uBreath * 0.01 * chest;
-  p.z += d * uDepthAmt * (1.0 + uBreath * 0.04 * chest);
-  float dl = texture2D(uDepth, uv - vec2(uTexel.x, 0.0)).r, dr = texture2D(uDepth, uv + vec2(uTexel.x, 0.0)).r;
-  float dd = texture2D(uDepth, uv - vec2(0.0, uTexel.y)).r, du = texture2D(uDepth, uv + vec2(0.0, uTexel.y)).r;
-  float gx = (dr - dl) * uDepthAmt / (2.0 * uTexel.x * uSize.x);
-  float gy = (du - dd) * uDepthAmt / (2.0 * uTexel.y * uSize.y);
-  vN = normalize(normalMatrix * normalize(vec3(-gx, -gy, 1.0)));
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  vView = -mv.xyz;
-  gl_Position = projectionMatrix * mv;
-}`;
-const FIG_FRAG = /* glsl */`
-uniform sampler2D uMap; uniform float uTime; uniform float uReveal; uniform float uScan; uniform vec3 uRimA; uniform vec3 uRimB; uniform float uFade;
-varying vec2 vUv; varying vec3 vN; varying vec3 vView;
-void main(){
-  vec4 c = texture2D(uMap, vUv);
-  float rv = uReveal * 1.12;
-  if (c.a < 0.03 || vUv.y > rv) discard;
-  vec3 col = c.rgb;
-  col = mix(col, col * vec3(0.9, 0.92, 1.06), 0.4);
-  vec3 rim = mix(uRimA, uRimB, smoothstep(0.1, 0.9, vUv.x));
-  float fres = pow(1.0 - clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0), 2.4);
-  col += rim * fres * 0.85;
-  col += rim * (1.0 - smoothstep(0.3, 0.95, c.a)) * 0.7;
-  float s = fract(uTime * 0.16);
-  col += mix(uRimA, uRimB, 0.5) * exp(-pow((vUv.y - s) * 70.0, 2.0)) * (0.35 + uScan);
-  col += mix(uRimA, uRimB, 0.6) * exp(-pow((vUv.y - rv) * 40.0, 2.0)) * 2.0 * (1.0 - step(1.0, uReveal));
-  col *= 0.97 + 0.03 * sin(vUv.y * 1100.0 + uTime * 5.0);
-  float a = c.a * smoothstep(0.0, uFade, vUv.y);
-  col += mix(uRimA, uRimB, 0.5) * (1.0 - smoothstep(0.0, uFade * 1.6, vUv.y)) * 0.6;
-  gl_FragColor = vec4(col, a);
-  #include <colorspace_fragment>
-}`;
-
-/* ------------------------------------------------------------------ */
 /* A flowing silk ribbon (the cover banner) used as a data stream       */
 /* ------------------------------------------------------------------ */
 function makeRibbon(seg, width, path, phase) {
@@ -1105,48 +1060,26 @@ function buildWorld({ items, rows }, open) {
   const motes = new THREE.Points(ptsGeo, new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   scene.add(motes);
 
-  /* Tushar, from his photo, standing in a light beam on the platform */
+  /* Centrepiece: a hooded security analyst on the platform */
   const figure = new THREE.Group();
-  figure.position.set(0, platH + 0.22, 0.1);
+  figure.position.set(0, platH, 0.05);
   scene.add(figure);
-  const FIG_H = 3.3;
-  let figMat = null, figW = FIG_H * (921 / 2005);
+  const op = createOperative({ mono: MONO, palette: GRAD });
+  op.group.scale.setScalar(1.55);
+  figure.add(op.group);
   const aboutIndex = (items.find(i => i.kind === 'about') || items[0]).index;
-  const beamTex = new THREE.CanvasTexture(makeCanvas(4, 256, (g) => {
-    const lg = g.createLinearGradient(0, 0, 0, 256);
-    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,255,255,1)');
-    g.fillStyle = lg; g.fillRect(0, 0, 4, 256);
-  }));
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0x8a5cff, map: beamTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.25, 1.6, 6, 1, true), beamMat);
-  beam.position.y = platH + 0.8;
-  scene.add(beam);
-  const figHit = new THREE.Mesh(new THREE.BoxGeometry(figW, FIG_H, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
-  figHit.position.y = FIG_H / 2;
+  const figHit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.9, 1.4), new THREE.MeshBasicMaterial({ visible: false }));
+  figHit.position.y = 1.45;
   figHit.userData.index = aboutIndex;
   figure.add(figHit);
   pickables.push(figHit);
-  const loader = new THREE.TextureLoader();
-  Promise.all([loader.loadAsync('assets/tushar.webp'), loader.loadAsync('assets/tushar-depth.png')]).then(([map, depth]) => {
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = aniso;
-    depth.colorSpace = THREE.NoColorSpace;
-    figW = FIG_H * (map.image.width / map.image.height);
-    const geo = new THREE.PlaneGeometry(figW, FIG_H, small ? 90 : 140, small ? 200 : 300);
-    geo.translate(0, FIG_H / 2, 0);
-    figMat = new THREE.ShaderMaterial({
-      vertexShader: FIG_VERT, fragmentShader: FIG_FRAG, transparent: true, side: THREE.DoubleSide, toneMapped: false,
-      uniforms: {
-        uMap: { value: map }, uDepth: { value: depth }, uDepthAmt: { value: 0.34 },
-        uTexel: { value: new THREE.Vector2(1 / depth.image.width, 1 / depth.image.height) }, uSize: { value: new THREE.Vector2(figW, FIG_H) },
-        uBreath: { value: 0 }, uTime: { value: 0 }, uReveal: { value: 0 }, uScan: { value: 0 },
-        uRimA: { value: new THREE.Color('#3d6bff') }, uRimB: { value: new THREE.Color('#d64bff') }, uFade: { value: 0.16 },
-      },
-    });
-    const mesh = new THREE.Mesh(geo, figMat);
-    mesh.renderOrder = 3;
-    figure.add(mesh);
-  }).catch(() => { /* the room still works without the photo */ });
+  const spot = new THREE.SpotLight(0xe8e6ff, 55, 22, 0.42, 0.7, 1.4);
+  spot.position.set(2.5, 7.5, 7.5);
+  spot.target = figure;
+  scene.add(spot);
+  const rimL = new THREE.PointLight(0x5fe0ff, 14, 7, 1.5);
+  rimL.position.set(-1.6, 3.2, -1.6);
+  scene.add(rimL);
 
   /* Camera path */
   const view = { fov0: 50, fov1: 60, y0: 30, z0: 3, y1: 2.6, z1: 9.2, ty: 4.2 };
@@ -1173,7 +1106,7 @@ function buildWorld({ items, rows }, open) {
   /* Input */
   const ndc = new THREE.Vector2(), ptr = new THREE.Vector2(), par = new THREE.Vector2();
   const ray = new THREE.Raycaster();
-  let hovered = -1, needsPick = false, down = null, dragging = false, yaw = 0, yawVel = 0, idle = 0, lastX = 0, lastT = 0, scanBoost = 0;
+  let hovered = -1, needsPick = false, down = null, dragging = false, yaw = 0, yawVel = 0, idle = 0, lastX = 0, lastT = 0;
   const setNdc = e => {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -1280,7 +1213,6 @@ function buildWorld({ items, rows }, open) {
       }
       mp.needsUpdate = true;
     }
-    beamMat.opacity = 0.35 + 0.15 * Math.sin(tm * 2.1);
 
     // Camera
     const d = ramp(p, 0, 0.88), s = ramp(p, 0.36, 1);
@@ -1300,19 +1232,12 @@ function buildWorld({ items, rows }, open) {
     target.set(0, lerp(1.2, view.ty, s) + par.y * 0.7 * pk, lerp(0, -12, s));
     camera.lookAt(rig.localToWorld(tmpV.copy(target)));
 
-    // Figure: turns toward the visitor, breathes, materialises as you arrive
+    // The analyst turns to face the visitor as they move round the room
     camera.getWorldPosition(camW);
     const face = Math.atan2(camW.x - figure.position.x, camW.z - figure.position.z) * 0.85;
     figure.rotation.y += (face - figure.rotation.y) * (1 - Math.exp(-dt * 4));
-    figure.rotation.z = REDUCE ? 0 : Math.sin(tm * 0.5) * 0.006;
-    scanBoost = Math.max(0, scanBoost - dt * 0.8);
-    if (hovered === aboutIndex) scanBoost = 1;
-    if (figMat) {
-      figMat.uniforms.uTime.value = tm;
-      figMat.uniforms.uBreath.value = REDUCE ? 0 : Math.sin(tm * 1.6);
-      figMat.uniforms.uReveal.value = REDUCE ? 1 : ramp(p, 0.42, 0.82);
-      figMat.uniforms.uScan.value = scanBoost;
-    }
+    op.update(REDUCE ? 1 : tm, REDUCE ? 0 : dt, pk > 0.5 ? par : null);
+    spot.intensity = lerp(8, 55, light);
 
     // UI
     const introO = 1 - ramp(p, 0.015, 0.14);
