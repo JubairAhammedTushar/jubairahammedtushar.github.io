@@ -43,8 +43,9 @@ A private **21 November 2026 gateway backup** was reviewed for archive readabili
 
 ## Site structure
 
-- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens with a 3D gallery: a ring of panels that the visitor scrolls into, landing in an orange room with the Cipherline server on a mound. Clicking a panel opens a detail view with previous/next.
+- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens with a 3D gallery in a cybersecurity style: a ring of HUD-style screens that the visitor scrolls into, landing in a dark vault with a glowing hex-grid floor, radar pings and data-stream ribbons in the colours of my cover banner. I stand in the middle as a hologram made from my own photo (with depth, so it reads as 3D). Clicking a screen opens a detail view with previous/next; clicking me opens the About screen.
 - `src/world.js`: Source for the 3D gallery (three.js). Every panel is drawn from the page's own sections, so `index.html` stays the single source of content. Without WebGL the page shows a plain hero and the detail view still works; with reduced motion the room is shown still.
+- `assets/tushar.webp` and `assets/tushar-depth.png`: my photo cut out from its background (metadata stripped) and a depth map made from its outline, used for the hologram figure.
 - `assets/world.js`: The built, minified bundle the page loads. Rebuild it after editing `src/world.js` with `npm install` then `npm run build`.
 - `tests/test_site.py`: Dependency-free structural and content checks.
 - `.github/workflows/site-check.yml`: Runs the checks on pushes and pull requests.
