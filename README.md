@@ -43,7 +43,11 @@ A private **21 November 2026 gateway backup** was reviewed for archive readabili
 
 ## Site structure
 
-- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies.
+- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens with a light, minimal scroll story: a realistic microchip (etched CIPHERLINE 2300 after my lab) burns away with a glowing edge as a twisted rope of thick, braided white fibre-optic cables grows out of it and flares into a bloom, each cable running back to a fiery orange centre with a glowing tip and embers drifting up. The cables then sweep across the page with light pulses running along them, drop down, and rise again as a bloom at the bottom, while captions describe the lab. A "Browse my work" view opens every project, skill, job and link as a large card with previous/next.
+- `src/world.js`: Reads the page's own sections into the browse view and draws their card images, then builds the 3D scene. Without WebGL the page shows a plain hero; with reduced motion the sculpture stays still.
+- `src/chip.js`: The opening microchip with its burn-away effect.
+- `src/fibres.js`: The fibre-optic cable sculpture (three.js): instanced tubes whose shapes are computed on the graphics card, lit with real shadows and reflections.
+- `assets/world.js`: The built, minified bundle the page loads. Rebuild it after editing anything in `src/` with `npm install` then `npm run build`.
 - `tests/test_site.py`: Dependency-free structural and content checks.
 - `.github/workflows/site-check.yml`: Runs the checks on pushes and pull requests.
 - `evidence/`: Sanitised evidence notes; private archives and installers are never committed.
@@ -52,7 +56,7 @@ No production VPN infrastructure, private client profiles, device credentials or
 
 ## Run locally
 
-Open `index.html` in a browser, or run a local server:
+The 3D gallery is an ES module, so serve the folder rather than opening the file directly:
 
 ```sh
 python3 -m http.server 8000

@@ -1,0 +1,12 @@
+{
+  "name": "jubairahammedtushar-portfolio",
+  "private": true,
+  "description": "Builds the 3D gallery bundle (assets/world.js) from src/world.js. The site itself is static.",
+  "scripts": {
+    "build": "esbuild src/world.js --bundle --format=esm --minify --target=es2020 --legal-comments=eof --outfile=assets/world.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.187.0"
+  }
+}
