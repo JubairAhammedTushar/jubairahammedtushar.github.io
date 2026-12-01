@@ -1,6 +1,6 @@
 /*
  * Portfolio opening: a realistic fibre-optic cable sculpture that morphs as the visitor
- * scrolls (sphere with a glowing core → sweeping bundle → hanging bundle → half-sphere).
+ * scrolls (flat rosette with a glowing core → sweeping bundle → hanging bundle → half-rosette).
  *
  * Every panel is drawn from the page's own HTML (projects, skills, jobs,
  * education, contact), so index.html stays the single source of truth and the
@@ -793,7 +793,7 @@ function buildWorld(data, open) {
   const chip = createChip({ mono: MONO, display: DISPLAY });
   scene.add(chip.group);
 
-  const fib = createFibres({ strands: small ? 300 : 540, segments: small ? 32 : 44, radial: small ? 8 : 12 });
+  const fib = createFibres({ strands: small ? 150 : 210, segments: small ? 40 : 56, radial: small ? 10 : 14 });
   scene.add(fib.mesh);
   const U = fib.uniforms;
 
@@ -825,13 +825,13 @@ function buildWorld(data, open) {
     camera.fov = portrait ? 46 : 30;
     camera.updateProjectionMatrix();
     if (portrait) {
-      U.uCore0.value.set(0, 1.2, 0); U.uR0.value = 1.35;
-      U.uCore3.value.set(0, -3.6, 0); U.uR3.value = 2.2;
+      U.uCore0.value.set(0, 1.25, 0); U.uR0.value = 1.45;
+      U.uCore3.value.set(0, -3.7, 0); U.uR3.value = 2.4;
       U.uS0.value.set(-4, -6, 1); U.uS1.value.set(-1.5, -2, 0.5); U.uS2.value.set(1.6, 2, -0.5); U.uS3.value.set(4, 7, -1);
       U.uD0.value.set(0, 6.5, -0.3); U.uD1.value.set(0, -0.5, 0.3);
     } else {
-      U.uCore0.value.set(1.55, -0.1, 0); U.uR0.value = 1.55;
-      U.uCore3.value.set(0.2, -2.75, 0); U.uR3.value = 2.35;
+      U.uCore0.value.set(1.6, 0, 0); U.uR0.value = 1.75;
+      U.uCore3.value.set(1.5, -2.9, 0); U.uR3.value = 2.6;
       U.uS0.value.set(-7, -4.5, 1.5); U.uS1.value.set(-1.5, -2.2, 0.5); U.uS2.value.set(1.5, 2.5, -0.5); U.uS3.value.set(7.5, 4.8, -1.5);
       U.uD0.value.set(0.7, 4.4, -0.3); U.uD1.value.set(0.7, -0.8, 0.3);
     }
@@ -842,7 +842,7 @@ function buildWorld(data, open) {
   const ptr = new THREE.Vector2(), par = new THREE.Vector2();
   addEventListener('pointermove', e => { ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); }, { passive: true });
 
-  // Keyframes on the animation timeline: chip, fibre sphere, sweep, drop, half-sphere
+  // Keyframes on the animation timeline: chip, fibre rosette, sweep, drop, half-rosette
   const KEYS = [0, 0.31, 0.53, 0.71, 0.95];
   let storyStep = 0;
   let p = REDUCE ? 0 : 0, visible = true, raf = 0, last = performance.now(), firstFrame = true, perfN = 0, perfT = 0, capOn = -1;
@@ -863,7 +863,7 @@ function buildWorld(data, open) {
     const v = Math.min(Math.abs(d) * 2.1, 0.32) + 0.02;   // eases in and out, never faster than ~0.32 per second
     p = Math.abs(d) <= v * dt ? target : p + Math.sign(d) * v * dt;
     const tm = REDUCE ? 0 : t;
-    // Story: chip → it burns away as the cables burst out → sweep → drop → half-sphere
+    // Story: chip → it burns away as the cables burst out → sweep → drop → half-rosette
     const burn = REDUCE ? 0 : ramp(p, 0.05, 0.24);
     chip.uniforms.uDissolve.value = burn;
     chip.group.visible = burn < 0.999;
@@ -878,20 +878,20 @@ function buildWorld(data, open) {
     camera.position.set(par.x * 0.3, par.y * 0.2, 11);
     camera.lookAt(0, 0, 0);
 
-    // the chip floats at the sphere's core, tilted to show its lid, turning towards the cursor
+    // the chip floats at the rosette's core, tilted to show its lid, turning towards the cursor
     chip.group.position.copy(U.uCore0.value).applyEuler(fib.mesh.rotation);
     chip.group.rotation.set(0.95 - par.y * 0.25 + burn * 0.4, -0.55 + par.x * 0.6 + (REDUCE ? 0 : Math.sin(tm * 0.4) * 0.1) + burn * 1.2, 0.08);
     chip.group.scale.setScalar(camera.aspect < 0.85 ? 0.82 : 1);
 
-    // core glow follows whichever sphere is showing
+    // core glow follows whichever rosette is showing
     const s3 = U.uM3.value, s1 = U.uM1.value;
     tmp.copy(U.uCore0.value).lerp(U.uCore3.value, s3).applyEuler(fib.mesh.rotation);
     glow.position.copy(tmp);
     coreLight.position.copy(tmp);
-    const sphereVis = Math.max(1 - s1, s3) * Math.max(U.uGrow.value, s3);
-    glow.material.opacity = 0.6 * sphereVis;
-    glow.scale.setScalar((0.9 + 0.08 * Math.sin(tm * 2)) * (s3 > 0.5 ? 1.5 : 1.1));
-    coreLight.intensity = 1.2 * sphereVis;
+    const roseVis = Math.max(1 - s1, s3) * Math.max(U.uGrow.value, s3);
+    glow.material.opacity = 0.42 * roseVis;
+    glow.scale.setScalar((0.6 + 0.05 * Math.sin(tm * 2)) * (s3 > 0.5 ? 1.4 : 1));
+    coreLight.intensity = 1.2 * roseVis;
 
     // captions
     const step = [0, 1, 1, 2, 3][storyStep];
