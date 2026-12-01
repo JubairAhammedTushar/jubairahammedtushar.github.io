@@ -43,11 +43,10 @@ A private **21 November 2026 gateway backup** was reviewed for archive readabili
 
 ## Site structure
 
-- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens on a white, minimal screen with a hooded 3D security analyst drawn as a point-cloud sculpture. Scrolling bursts him into a glowing fibre core inside a ring of HUD-style screens, the page turns to night, and the camera dives into a dark vault with a hex-grid floor, radar pings and data-stream ribbons in the colours of my cover banner. The fibres stream back down and the analyst materialises on a hex platform under a spotlight, typing on a holographic keyboard between a live log screen and a threat radar; his head follows the cursor. Clicking a screen opens a detail view with previous/next; clicking the analyst opens the About screen.
-- `src/world.js`: Source for the 3D gallery (three.js). Every panel is drawn from the page's own sections, so `index.html` stays the single source of content. Without WebGL the page shows a plain hero and the detail view still works; with reduced motion the room is shown still.
-- `src/operative.js`: The hooded security analyst character, built entirely from code (no downloaded models or photos).
-- `src/particles.js`: The particle system that carries the opening: analyst point cloud → fibre core → analyst.
-- `assets/world.js`: The built, minified bundle the page loads. Rebuild it after editing `src/world.js` with `npm install` then `npm run build`.
+- `index.html`: Complete mobile-responsive portfolio page with semantic sections, an inline SVG lab map, accessible navigation and evidence-labelled case studies. It opens with a light, minimal scroll story: a realistic sculpture of white fibre-optic cables with glowing orange tips bursts from a glowing core, sweeps across the page with light pulses running along it, drops down, then curls into a half-sphere, while captions describe the lab. A "Browse my work" view opens every project, skill, job and link as a large card with previous/next.
+- `src/world.js`: Reads the page's own sections into the browse view and draws their card images, then builds the 3D scene. Without WebGL the page shows a plain hero; with reduced motion the sculpture stays still.
+- `src/fibres.js`: The fibre-optic cable sculpture (three.js): instanced tubes whose shapes are computed on the graphics card, lit with real shadows and reflections.
+- `assets/world.js`: The built, minified bundle the page loads. Rebuild it after editing anything in `src/` with `npm install` then `npm run build`.
 - `tests/test_site.py`: Dependency-free structural and content checks.
 - `.github/workflows/site-check.yml`: Runs the checks on pushes and pull requests.
 - `evidence/`: Sanitised evidence notes; private archives and installers are never committed.
