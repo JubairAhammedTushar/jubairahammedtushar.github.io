@@ -786,24 +786,37 @@ function buildWorld(data, open) {
   const fill = new THREE.DirectionalLight(0xffe3d1, 0.6);
   fill.position.set(5, -2, 4);
   scene.add(fill);
-  const coreLight = new THREE.PointLight(0xff7a2e, 1.2, 2.4, 2);
+  const coreLight = new THREE.PointLight(0xffa850, 1.2, 3.4, 2);
   scene.add(coreLight);
 
   // The opening object: a microchip the cables burst out of
   const chip = createChip({ mono: MONO, display: DISPLAY });
   scene.add(chip.group);
 
-  const fib = createFibres({ strands: small ? 150 : 210, segments: small ? 40 : 56, radial: small ? 10 : 14 });
+  const fib = createFibres({ strands: small ? 56 : 64, segments: small ? 50 : 66, radial: small ? 10 : 14 });
   scene.add(fib.mesh);
   const U = fib.uniforms;
 
-  // A soft orange glow at the core
+  // A hot, fiery glow at the centre of the bloom
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(makeCanvas(256, 256, (g) => {
     const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    rg.addColorStop(0, 'rgba(255,210,150,1)'); rg.addColorStop(0.25, 'rgba(255,106,26,.75)'); rg.addColorStop(1, 'rgba(255,106,26,0)');
+    rg.addColorStop(0, 'rgba(255,226,150,1)'); rg.addColorStop(0.14, 'rgba(255,150,40,.92)'); rg.addColorStop(0.4, 'rgba(255,104,16,.4)'); rg.addColorStop(1, 'rgba(255,90,10,0)');
     g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
   })), transparent: true, depthWrite: false, opacity: 0.85 }));
   scene.add(glow);
+
+  // Embers drifting up from the hot centre
+  const EMB = small ? 36 : 64;
+  const embPos = new Float32Array(EMB * 3), embSeed = Array.from({ length: EMB }, () => [Math.random(), Math.random(), Math.random(), Math.random()]);
+  const embGeo = new THREE.BufferGeometry();
+  embGeo.setAttribute('position', new THREE.BufferAttribute(embPos, 3));
+  const embers = new THREE.Points(embGeo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(makeCanvas(64, 64, (g) => {
+    const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,244,210,1)'); rg.addColorStop(0.3, 'rgba(255,150,50,.9)'); rg.addColorStop(1, 'rgba(255,110,30,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+  })), size: 0.075, transparent: true, depthWrite: false, opacity: 0.9 }));
+  embers.frustumCulled = false;
+  scene.add(embers);
 
   // Post-processing: multisampled HDR target, bloom only on the glowing tips and pulses
   const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
@@ -825,13 +838,13 @@ function buildWorld(data, open) {
     camera.fov = portrait ? 46 : 30;
     camera.updateProjectionMatrix();
     if (portrait) {
-      U.uCore0.value.set(0, 1.25, 0); U.uR0.value = 1.45;
+      U.uCore0.value.set(0, 1.25, 0); U.uR0.value = 1.45; U.uYaw0.value = -0.3;
       U.uCore3.value.set(0, -3.7, 0); U.uR3.value = 2.4;
       U.uS0.value.set(-4, -6, 1); U.uS1.value.set(-1.5, -2, 0.5); U.uS2.value.set(1.6, 2, -0.5); U.uS3.value.set(4, 7, -1);
       U.uD0.value.set(0, 6.5, -0.3); U.uD1.value.set(0, -0.5, 0.3);
     } else {
-      U.uCore0.value.set(1.6, 0, 0); U.uR0.value = 1.75;
-      U.uCore3.value.set(1.5, -2.9, 0); U.uR3.value = 2.6;
+      U.uCore0.value.set(1.6, 0, 0); U.uR0.value = 1.75; U.uYaw0.value = -0.45;
+      U.uCore3.value.set(1.75, -2.9, 0); U.uR3.value = 2.5;
       U.uS0.value.set(-7, -4.5, 1.5); U.uS1.value.set(-1.5, -2.2, 0.5); U.uS2.value.set(1.5, 2.5, -0.5); U.uS3.value.set(7.5, 4.8, -1.5);
       U.uD0.value.set(0.7, 4.4, -0.3); U.uD1.value.set(0.7, -0.8, 0.3);
     }
@@ -842,9 +855,6 @@ function buildWorld(data, open) {
   const ptr = new THREE.Vector2(), par = new THREE.Vector2();
   addEventListener('pointermove', e => { ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); }, { passive: true });
 
-  // Keyframes on the animation timeline: chip, fibre rosette, sweep, drop, half-rosette
-  const KEYS = [0, 0.31, 0.53, 0.71, 0.95];
-  let storyStep = 0;
   let p = REDUCE ? 0 : 0, visible = true, raf = 0, last = performance.now(), firstFrame = true, perfN = 0, perfT = 0, capOn = -1;
   function progress() {
     if (REDUCE) return 0;
@@ -855,13 +865,9 @@ function buildWorld(data, open) {
   const tmp = new THREE.Vector3();
 
   function update(dt, t) {
-    // Scroll picks the stage; the animation then plays to it at its own steady pace (as in the reference),
-    // so a fast flick can't rush a transition and each shape gets a moment to rest.
-    storyStep = REDUCE ? 0 : Math.min(KEYS.length - 1, Math.max(0, Math.round(progress() * (KEYS.length - 1))));
-    const target = KEYS[storyStep];
-    const d = target - p;
-    const v = Math.min(Math.abs(d) * 2.1, 0.32) + 0.02;   // eases in and out, never faster than ~0.32 per second
-    p = Math.abs(d) <= v * dt ? target : p + Math.sign(d) * v * dt;
+    const pt = progress();
+    p += (pt - p) * (1 - Math.exp(-dt * 4.5));
+    if (Math.abs(pt - p) < 0.0004) p = pt;
     const tm = REDUCE ? 0 : t;
     // Story: chip → it burns away as the cables burst out → sweep → drop → half-rosette
     const burn = REDUCE ? 0 : ramp(p, 0.05, 0.24);
@@ -889,14 +895,24 @@ function buildWorld(data, open) {
     glow.position.copy(tmp);
     coreLight.position.copy(tmp);
     const roseVis = Math.max(1 - s1, s3) * Math.max(U.uGrow.value, s3);
-    glow.material.opacity = 0.42 * roseVis;
-    glow.scale.setScalar((0.6 + 0.05 * Math.sin(tm * 2)) * (s3 > 0.5 ? 1.4 : 1));
-    coreLight.intensity = 1.2 * roseVis;
+    glow.material.opacity = 0.82 * roseVis;
+    glow.scale.setScalar((0.95 + 0.07 * Math.sin(tm * 2.3)) * (s3 > 0.5 ? 1.35 : 1) * (camera.aspect < 0.85 ? 0.85 : 1));
+    coreLight.intensity = 4.5 * roseVis;
+    // embers rise from the centre and fade; a few stay around while the cables travel
+    for (let i = 0; i < EMB; i++) {
+      const [a, b, c, d] = embSeed[i];
+      const life = (a + tm * (0.05 + 0.07 * b)) % 1, ang = c * Math.PI * 2 + life * 1.5, r = 0.3 + 2.2 * d * life;
+      embPos[i * 3] = tmp.x + Math.cos(ang) * r;
+      embPos[i * 3 + 1] = tmp.y + Math.sin(ang) * r * 0.7 + life * 1.4;
+      embPos[i * 3 + 2] = tmp.z + 0.6 + Math.sin(ang * 2) * 0.4;
+    }
+    embGeo.attributes.position.needsUpdate = true;
+    embers.material.opacity = 0.9 * (0.3 + 0.7 * roseVis);
 
     // captions
-    const step = [0, 1, 1, 2, 3][storyStep];
+    const step = p < 0.2 ? 0 : p < 0.53 ? 1 : p < 0.72 ? 2 : 3;
     if (step !== capOn) { capOn = step; caps.forEach(c => c.classList.toggle('on', Number(c.dataset.step) === step)); }
-    const introO = 1 - ramp(p, 0.03, 0.12);
+    const introO = 1 - ramp(p, 0.06, 0.15);
     intro.style.opacity = String(introO);
     intro.style.visibility = introO < 0.01 ? 'hidden' : '';
     if (cue) cue.style.opacity = String(1 - ramp(p, 0.02, 0.08));
